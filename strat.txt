@@ -1,8 +1,0 @@
-Our approach
-
-IDS
-Minimax a/b pruning
-Heuristic evaluation function
-
-
-Idea is that we dont just looks how our strat benefit us, we also look at how the opp will play and we try to stop it.

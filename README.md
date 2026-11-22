@@ -2,11 +2,22 @@
 
 ### We will use the following algorithmns
     Iterative Deepening Search (IDS)    (Areebah)
-    Minimax a/b pruning                 (Aahan)
+    Minimax alpha/beta pruning          (Aahaan)
 
 ### as well as
     Heuristic evaluation function       (Jessica)
 
 
-The idea is that we dont just looks how our strategy benefits us.
+The idea is that we don't just select the move that looks best immediately. 
 We also look at how the opponent will play and we try to stop it.
+
+The search will assume that both players make rational decisions. 
+When evaluating a position, the agent tries to maximize its own score while assuming the opponent will choose moves that minimize that score.
+
+The evaluation function can estimate how favorable a board position is for the agent:
+It will look at: immediate wins, immediate opponent wins, potential winning lines, blocking opportunities,
+piece sizes, reserve availability, uncovering consequences, and mobility (having more legal moves)
+
+We can also store previously evaluated positions so that the agent does not repeatedly search equivalent states.
+
+

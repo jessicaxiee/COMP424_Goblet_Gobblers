@@ -27,3 +27,12 @@ piece sizes, reserve availability, uncovering consequences, and mobility (having
 We can also store previously evaluated positions so that the agent does not repeatedly search equivalent states.
 
 
+Minimax + alpha/beta implementation:
+1. When it is your turn, minimax tries to maximize the evaluation.
+2. When it is your opponent's turn, minimax tries to minimize the evaluation.
+3. When the search reaches its depth limit, the evaluation function estimates how good the position is.
+4. If a player wins, the position receives a very large positive or negative score.
+
+Search depth represents the number of individual moves examined. Tentatively 5
+
+

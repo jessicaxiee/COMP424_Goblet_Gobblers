@@ -36,3 +36,18 @@ Minimax + alpha/beta implementation:
 Search depth represents the number of individual moves examined. Tentatively 5
 
 
+IDS implementation (Areebah):
+1. step() just calls _ids().
+2. _ids() sets self.me and counts how many plies have been played so far.
+3. Following lecture 3: "do depth-limited search, but with increasing depth". Limit = 0, 1, 2 (MAX_DEPTH = 2).
+   Our depth-limited search is Aahaan's _alphabeta.
+4. It stops when the goal (a win for us) is found.
+5. Why MAX_DEPTH = 2: measured on our machine, depth 2 always takes under 0.1s, but depth 3 took up to 3.4s
+   on the first moves (over the 2s limit = strike) and depth 4 took 61s (over the 10s limit = loss).
+Other changes:
+- MATE_SCORE moved to the top of the file so _ids can use it to detect a win.
+
+Waiting on: _evaluate(board, reserves, player_to_move) from the heuristic (Jessica).
+The agent can't run until it exists.
+
+

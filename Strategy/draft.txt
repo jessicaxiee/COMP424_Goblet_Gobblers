@@ -1,0 +1,13 @@
+Our Heuristic:
+
+It should estimate how favourable a board position is for our agent, when minimax reaches its depth limit.
+
+It does it by giving minimax a score, so the search can compare possible moves and account for the opp"S countermove.
+
+What we should aim:
+
+1. Prioritise wins and avoid looses --> winning gives a huge positive score and losing fives a huge negative score
+2. Favours promising lines: reward our visibles pieces in open winning lines, and penalize the opp's.
+3. Recognize urgent tactics: value an immediate win highly and strongly penalize positions where the opponent can win next.
+4. Consider available pieces and legal moves: reserve pieces and mobility matter, but less than winning threats.
+5. Account for uncovering: score the board after a move so newly exposed pieces and lines are reflected.

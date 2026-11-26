@@ -9,6 +9,7 @@ import time
 
 MATE_SCORE = 1_000_000 #we want actual wins and losses to be more important than ordinary heuristic evaluations, hence the big number
                        #defined here (not inside _terminal_score) because _ids also needs it to check if the goal (a win) was found
+MAX_DEPTH = 2 #deepest limit IDS searches. Depth 3 can take over 2s on the first moves, depth 2 always takes under 0.1s
 
 class SearchTimeout(Exception):
     """
@@ -27,20 +28,18 @@ class StudentAgent(Agent):
 
         self.me = None; #player number representing the agent. Going to be assigned in step(...)
         self.calls = 0; #how many times step has been called. Will help calculate current turn
-        self.deadline = 0; #deadline for current search
+        self.deadline = float("inf"); #no time limit: we use a depth limit (MAX_DEPTH) instead, so _check_time never stops the search
         self.rng = np.random.default_rng(); #random generator for choosing a fallback move.
-        self.time_margin = 0.25; #seconds kept as a safety buffer so we never go over STEP_TIME_LIMIT
 
-    #moved out of __init__ (it was indented inside it before, so self._check_time() did not exist)
-    def _check_time(self):
-        """
-            Check whether the search has exceeded its time budget.
-            If the deadline has passed, stop the current search by raising SearchTimeout.
-        """
-        if time.perf_counter() >= self.deadline:
-            raise SearchTimeout()
+        def _check_time(self):
+            """
+                Check whether the search has exceeded its time budget.
+                If the deadline has passed, stop the current search by raising SearchTimeout.
+            """
+            if time.perf_counter() >= self.deadline:
+                raise SearchTimeout()
 
-    def _terminal_score(self, winner, turn):
+    def _terminal_score(self, winner, ply):
         """
         Assign a score to a terminal game position.
         Scores are always calculated from our agent's perspective: win +, loss -, draw 0.
@@ -66,12 +65,11 @@ class StudentAgent(Agent):
                player, opponent - your player number (1 or 2) and the other one.
         Agent.step in agents/agent.py explains each argument and the time limit.
         """
-        start = time.perf_counter()
         # ALLOW_MOVES and WIN_LENGTH (from constants) are the rule flags of this game.
         # helpers.get_valid_moves / check_winner already respect them; your own
         # move generator and evaluation function must too.
 
-        return self._ids(board, reserves, player, start) #search with iterative deepening
+        return self._ids(board, reserves, player) #search with iterative deepening
 
     def _alphabeta(self, board, reserves, player_to_move, depth, alpha, beta, ply):
         """
@@ -154,38 +152,32 @@ class StudentAgent(Agent):
             
         return best_score, best_move
 
-    def _ids(self, board, reserves, player, start):
+    def _ids(self, board, reserves, player):
         """
-        Iterative deepening search (lecture 3).
-        Do depth-limited search, but with increasing depth: limit = 0, 1, 2, 3, ...
-        Our depth-limited search is Aahaan's _alphabeta.
-        Stop when the goal (a win) is found.
-        Returns: the best move found.
+        Iterative Deepening Search (lecture 3).
+        Algorithm: do depth-limited search, but with increasing depth.
+        Limit = 0, 1, 2 (up to MAX_DEPTH). Stop when the goal is found.
+        Depth-limited search = Aahaan's _alphabeta. Goal = a win for us.
+        Returns: the best move from the deepest limit searched.
         """
-        self.me = player #remember which player we are, so the search knows who MAX is
-        self.deadline = start + STEP_TIME_LIMIT - self.time_margin #the search must stop before this time
+        self.me = player #which player we are (1 or 2)
 
-        #count how many turns have been played so far (both players)
-        #player 1 plays on turns 0, 2, 4... and player 2 on turns 1, 3, 5...
-        #self.calls = how many moves we have made this game
-        turn = 2 * self.calls + (player - 1)
+        #ply = how many plies both players have played so far in this game (1 ply = 1 move)
+        #player 1 plays on plies 0, 2, 4, ... and player 2 on plies 1, 3, 5, ...
+        #self.calls = how many moves we've made so far
+        ply = 2 * self.calls + (player - 1)
         self.calls += 1
 
-        best_move = random_move(board, reserves, player) #fallback in case no limit finishes in time
+        best_move = None
 
-        #increase the limit by 1 each time
-        #the game ends after MAX_PLIES turns, so there is nothing to search past that
-        for limit in range(0, MAX_PLIES - turn + 1):
-            try:
-                #depth-limited search with this limit
-                score, move = self._alphabeta(board, reserves, player, limit, float("-inf"), float("inf"), turn)
-            except SearchTimeout:
-                break #out of time (2s per move), keep the move from the last limit that finished
+        for limit in range(0, MAX_DEPTH + 1): #limit = 0, 1, 2, so on and do forth
+            #depth limited search with this lim
+            score, move = self._alphabeta(board, reserves, player, limit, float("-inf"), float("inf"), ply)
 
-            if move is not None: #limit 0 does not pick a move, so this only happens from limit 1
+            if move is not None: #limit 0 only looks at the current board so it gives no move
                 best_move = move
 
-            if score >= MATE_SCORE - MAX_PLIES: #goal found (a win), stop
+            if score >= MATE_SCORE - MAX_PLIES: #goal found (only win gets a score this high) + stop
                 break
 
         return best_move

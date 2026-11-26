@@ -31,13 +31,13 @@ class StudentAgent(Agent):
         self.deadline = float("inf"); #no time limit: we use a depth limit (MAX_DEPTH) instead, so _check_time never stops the search
         self.rng = np.random.default_rng(); #random generator for choosing a fallback move.
 
-        def _check_time(self):
-            """
-                Check whether the search has exceeded its time budget.
-                If the deadline has passed, stop the current search by raising SearchTimeout.
-            """
-            if time.perf_counter() >= self.deadline:
-                raise SearchTimeout()
+    def _check_time(self):
+        """
+        Check whether the search has exceeded its time budget.
+        If the deadline has passed, stop the current search by raising SearchTimeout.
+        """
+        if time.perf_counter() >= self.deadline:
+            raise SearchTimeout()
 
     def _terminal_score(self, winner, ply):
         """

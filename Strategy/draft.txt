@@ -11,3 +11,5 @@ What we should aim:
 3. Recognize urgent tactics: value an immediate win highly and strongly penalize positions where the opponent can win next.
 4. Consider available pieces and legal moves: reserve pieces and mobility matter, but less than winning threats.
 5. Account for uncovering: score the board after a move so newly exposed pieces and lines are reflected.
+
+

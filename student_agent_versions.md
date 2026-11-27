@@ -22,3 +22,4 @@ The evaluator does not simulate moves to count immediate wins, and it has no
 mobility term. Instead, it uses open-line threats as its inexpensive positional
 signal and relies on the search's terminal checks to recognize completed wins
 and losses.
+

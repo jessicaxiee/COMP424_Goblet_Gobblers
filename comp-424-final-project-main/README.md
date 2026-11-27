@@ -76,9 +76,18 @@ The simulator needs two agents. Several are provided; your job is to write your 
 
 ```bash
 python simulator.py --player_1 random_agent --player_2 greedy_agent            # one game, text log
+```
+```bash
 python simulator.py --player_1 human_agent  --player_2 greedy_agent --display  # play yourself
+```
+```bash
 python simulator.py --player_1 student_agent --player_2 random_agent --autoplay --autoplay_runs 100
+```
+
+```bash
 python simulator.py --player_1 student_agent --player_2 greedy_agent --autoplay --strict   # the tournament harness
+```
+```bash
 python simulator.py --player_1 student_agent --player_2 greedy_agent --seed 42            # a fixed configuration
 ```
 

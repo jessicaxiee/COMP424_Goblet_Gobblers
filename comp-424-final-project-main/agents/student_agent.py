@@ -9,7 +9,7 @@ import time
 
 MATE_SCORE = 1_000_000 #we want actual wins and losses to be more important than ordinary heuristic evaluations, hence the big number
                        #defined here (not inside _terminal_score) because _ids also needs it to check if the goal (a win) was found
-MAX_DEPTH = 2 #deepest limit IDS searches. Depth 3 can take over 2s on the first moves, depth 2 always takes under 0.1s
+TIME_MARGIN = 0.25 #seconds kept as a safety buffer: game_rules.txt gives 2s per move, slower = strike
 
 class SearchTimeout(Exception):
     """
@@ -28,7 +28,7 @@ class StudentAgent(Agent):
 
         self.me = None; #player number representing the agent. Going to be assigned in step(...)
         self.calls = 0; #how many times step has been called. Will help calculate current turn
-        self.deadline = float("inf"); #no time limit: we use a depth limit (MAX_DEPTH) instead, so _check_time never stops the search
+        self.deadline = 0; #deadline for current search. Set at the start of every move in _ids
         self.rng = np.random.default_rng(); #random generator for choosing a fallback move.
 
     def _check_time(self):
@@ -197,13 +197,13 @@ class StudentAgent(Agent):
 
     def _ids(self, board, reserves, player):
         """
-        Iterative Deepening Search (lecture 3).
-        Algorithm: do depth-limited search, but with increasing depth.
-        Limit = 0, 1, 2 (up to MAX_DEPTH). Stop when the goal is found.
-        Depth-limited search = Aahaan's _alphabeta. Goal = a win for us.
-        Returns: the best move from the deepest limit searched.
+        IDS with time limit
+        Algorithm: do depth-limited search, but with increasing depth
+        Limit = 0, 1, 2, 3, ... until the goal is found or time runs out
+        Returns: the best move from the deepest limit that finished.
         """
         self.me = player #which player we are (1 or 2)
+        self.deadline = time.perf_counter() + STEP_TIME_LIMIT - TIME_MARGIN #the search must stop before this time
 
         #ply = how many plies both players have played so far in this game (1 ply = 1 move)
         #player 1 plays on plies 0, 2, 4, ... and player 2 on plies 1, 3, 5, ...
@@ -211,16 +211,22 @@ class StudentAgent(Agent):
         ply = 2 * self.calls + (player - 1)
         self.calls += 1
 
-        best_move = None
+        #fallback in case not even limit 1 finishes in time (a missing move would be a strike)
+        best_move = random_move(board, reserves, player, self.rng)
 
-        for limit in range(0, MAX_DEPTH + 1): #limit = 0, 1, 2, so on and do forth
-            #depth limited search with this lim
-            score, move = self._alphabeta(board, reserves, player, limit, float("-inf"), float("inf"), ply)
+        #increase the limit by 1 each time
+        #the game ends after MAX_PLIES plies, so there is nothing to search past that
+        for limit in range(0, MAX_PLIES - ply + 1):
+            try:
+                #depth-limited search with this limit
+                score, move = self._alphabeta(board, reserves, player, limit, float("-inf"), float("inf"), ply)
+            except SearchTimeout:
+                break #out of time: this limit did not finish, so keep the move from the last limit that did
 
             if move is not None: #limit 0 only looks at the current board so it gives no move
                 best_move = move
 
-            if score >= MATE_SCORE - MAX_PLIES: #goal found (only win gets a score this high) + stop
+            if score >= MATE_SCORE - MAX_PLIES: #goal found (only a win gets a score this high), so stop
                 break
 
         return best_move

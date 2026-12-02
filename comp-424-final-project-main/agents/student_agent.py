@@ -11,7 +11,7 @@ MATE_SCORE = 1_000_000
 INF = 2_000_000
 
 #keep a substantial margin below the 2-second per-move limit
-TIME_BUDGET = 0.85
+TIME_BUDGET = 1.35
 
 #check the clock periodically inside recursive search and expensive loops.
 #a smaller interval improves deadline responsiveness at a tiny CPU cost.
@@ -323,6 +323,103 @@ class StudentAgent(Agent):
 
         return None
 
+    def _playable_three_gaps(self, bb, res, player):
+            """Return distinct gaps that are actually safe winning moves for the player.
+    
+            A visible three-in-a-row is not automatically a real threat. 
+            The missing square may be unreachable, and a move that reaches it may uncover an opponent's completed line. 
+            Under this game's special uncovering rule, that would lose immediately—even if we also make four in a row.
+    
+            This function, therefore, tests candidate actions by applying them to
+            the bitboards and calling _winner_after(). It is used by the static
+            evaluation, not as a substitute for _winning_move(), which remains
+            the fast exact immediate-win detector used by the search.
+    
+            It returns a set of square indices (0..15), deduplicated so several
+            winning lines sharing one gap are not incorrectly treated as
+            separate fork threats.
+            """
+            top1, top2 = self._tops(bb)
+            mine = top1 if player == 1 else top2
+            theirs = top2 if player == 1 else top1
+            reserve_start = 0 if player == 1 else 3
+            piece_start = reserve_start
+    
+            #destination masks already enforce obstacles and piece-size rules
+            dest_masks = self._dest_masks(bb)
+    
+            #Only currently visible own pieces may move. A piece buried under
+            # a larger top piece is not a legal source
+            s1, m1, l1, s2, m2, l2 = bb
+            any_large = l1 | l2
+            any_medium_or_large = m1 | m2 | any_large
+            own_top = (bb[piece_start] & ~any_medium_or_large, bb[piece_start + 1] & ~any_large, bb[piece_start + 2],)
+            playable_gaps = set()
+            checked_lines = 0
+    
+            for line in self.lines:
+                checked_lines += 1
+                if checked_lines % 4 == 0:
+                    self._check_time()
+    
+                #Only an uncontested line with exactly three visible own tops can be completed into a four-piece winning line.
+                if (mine & line).bit_count() != 3 or (theirs & line):
+                    continue
+    
+                gap_mask = line & ~mine
+                if gap_mask.bit_count() != 1:
+                    continue
+                gap_index = gap_mask.bit_length() - 1
+    
+                #first test reserve placements. Applying the move also verifies
+                # the exact post-move winner priority, including uncovering.
+                safe_winning_move = False
+                for size in range(3):
+                    if res[reserve_start + size] <= 0:
+                        continue
+                    if not (dest_masks[size] & gap_mask):
+                        continue
+    
+                    move = (-1, gap_index, size)
+                    self._apply(bb, res, player, move)
+                    winner = self._winner_after(bb, player)
+                    self._undo(bb, res, player, move)
+    
+                    if winner == player:
+                        safe_winning_move = True
+                        break
+    
+                # If no reserve piece wins safely, test legal moves of our
+                # visible top pieces from outside the line. Moving one of the
+                # three pieces in the line would destroy the threat itself.
+                if not safe_winning_move and constants.ALLOW_MOVES:
+                    for size in range(3):
+                        if not (dest_masks[size] & gap_mask):
+                            continue
+    
+                        sources = own_top[size] & ~line
+                        while sources:
+                            self._check_time()
+                            source_bit = sources & -sources
+                            sources ^= source_bit
+                            source = source_bit.bit_length() - 1
+    
+                            move = (source, gap_index, size)
+                            self._apply(bb, res, player, move)
+                            winner = self._winner_after(bb, player)
+                            self._undo(bb, res, player, move)
+    
+                            if winner == player:
+                                safe_winning_move = True
+                                break
+                        if safe_winning_move:
+                            break
+    
+                if safe_winning_move:
+                    playable_gaps.add(gap_index)
+    
+            return playable_gaps
+
     #heuristic evaluation
     def _evaluate(self, bb, res, player):
         """Estimate the position from the perspective of `player`.
@@ -343,43 +440,64 @@ class StudentAgent(Agent):
 
         score = 0.0
 
-        #Open winning lines
-        my_gaps = set()
-        opp_gaps = set()
+        #First identify which three-in-a-row threats can actually be completed by a legal move.
+        #This is more accurate than simply counting empty squares.
+        my_gaps = self._playable_three_gaps(bb, res, player)
+        opp_gaps = self._playable_three_gaps(bb, res, 3 - player)
 
         for line in self.lines:
             a = mine & line
             b = theirs & line
 
+            # A line containing both players' visible pieces cannot become a winning line without changing its contents
             if a and b:
                 continue
-
             if a:
                 count = a.bit_count()
-                score += LINE_WEIGHTS[count]
-
                 if count == 3:
                     gap = line & ~a
-
                     if gap.bit_count() == 1:
-                        my_gaps.add(gap.bit_length() - 1)
+                        gap_index = gap.bit_length() - 1
+                        if gap_index in my_gaps:
+                            #A real, legally reachable winning threat
+                            score += LINE_WEIGHTS[count] + 45
+                        else:
+                            #still a useful line to develop, but do not value it as highly as an immediately
+                            # reachable three-in-a-row threat.
+                            score += 70
+                else:
+                    score += LINE_WEIGHTS[count]
             elif b:
                 count = b.bit_count()
-                score -= LINE_WEIGHTS[count]
-
                 if count == 3:
                     gap = line & ~b
                     if gap.bit_count() == 1:
-                        opp_gaps.add(gap.bit_length() - 1)
+                        gap_index = gap.bit_length() - 1
+                        if gap_index in opp_gaps:
+                            #The opponent has a genuine winning threat.
+                            #Penalize this more heavily so the agent prioritizes defending it
+                            score -= LINE_WEIGHTS[count] + 55
+                        else:
+                            #The opponent has a three-piece line, but cannot currently complete it legally
+                            score -= 70
+                else:
+                    score -= LINE_WEIGHTS[count]
 
-        #Potential fork bonuses: two different open three-in-a-row gaps are usually harder to defend
-        # against than one. This is a positional signal though, not a proof of a forced fork. 
-        # Legality and uncovering effects are resolved by search.
+        #A fork occurs when one player has multiple different reachable winning gaps.
+        # If the opponent can only occupy one square per turn, two
+        # independent winning gaps can create a very difficult position.
+        # The gaps are stored in sets, so a square shared by multiple
+        # lines is counted only once. This avoids exaggerating a threat
+        # simply because several lines point toward the same square.
+
         if len(my_gaps) >= 2:
-            score += 100
-
+            score += 130
+        elif len(my_gaps) == 1:
+            score += 25
         if len(opp_gaps) >= 2:
-            score -= 100
+            score -= 160
+        elif len(opp_gaps) == 1:
+            score -= 35
 
         #Visible-piece value and positional value. Large visible pieces are harder for the opponent to cover.  
         # The centre/line-degree terms reward squares that participate in several
@@ -541,16 +659,48 @@ class StudentAgent(Agent):
         # to find a block, counter-win, or other legal response.  The qdepth
         # limit prevents an endless sequence of extensions in tactical loops.
         if depth <= 0:
-            winning = self._winning_move(bb, res, player)
+            winning = self._winning_move(bb, res, player) #check whether the current player can win now
             if winning is not None:
+                #an immediate win is better than any heuristic score
                 return MATE_SCORE - (ply + 1)
+            
+            opponent_winning = self._winning_move(bb, res, 3 - player) #check whether the opponent has an immediate win
 
-            opponent_winning = self._winning_move(bb, res, 3 - player)
             if opponent_winning is not None and qdepth < 2:
+                # The current player needs another search ply to find a block, counter-win, or other legal response.
                 depth = 1
                 qdepth += 1
+
             else:
-                return self._evaluate(bb, res, player)
+                """A position with very few legal moves is often more
+                 constrained than an ordinary middle-game position.
+                
+                 A shallow static evaluation can miss a forced sequence in these positions. 
+                 We therefore allow a limited extension when the current player's legal move count is small.
+                
+                 This is deliberately restricted:
+                   1) at most three extra extension levels, and
+                   2) only when there are ten or fewer legal moves.
+                
+                 The limits prevent this extension from turning into an uncontrolled search explosion.
+                """
+                if qdepth < 3:
+                    horizon_moves = self._gen_moves(bb, res, player)
+                    if len(horizon_moves) == 0:
+                        #no legal move means the player to move loses
+                        return -MATE_SCORE + ply
+
+                    if len(horizon_moves) <= 10:
+                        #search one more ply before evaluating
+                        depth = 1
+                        qdepth += 1
+                    else:
+                        #this is still a high-branching position.
+                        #avoid spending the remaining time expanding it.
+                        return self._evaluate(bb, res, player)
+                else:
+                    #extension limit reached
+                    return self._evaluate(bb, res, player)
 
         #Include ply and qdepth because terminal scores depend
         # on distance from the root and tactical extensions.

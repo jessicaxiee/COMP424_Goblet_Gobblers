@@ -26,6 +26,7 @@
 !/agents/human_agent.py
 !/agents/student_agent.py
 !/agents/student_agent_v1.py
+!/agents/student_agent_v2.py
 
 !/game_rules.txt
 .DS_Store

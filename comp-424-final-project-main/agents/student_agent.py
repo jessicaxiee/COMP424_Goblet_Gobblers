@@ -1,4 +1,4 @@
-"""Student agent V2: edit ONLY this file."""
+"""Student agent: edit ONLY this file."""
 import time
 from agents.agent import Agent
 from helpers import Move, LINES

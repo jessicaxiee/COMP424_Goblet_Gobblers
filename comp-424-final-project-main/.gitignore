@@ -25,8 +25,9 @@
 !/agents/greedy_agent.py
 !/agents/human_agent.py
 !/agents/student_agent.py
-!/agents/student_agent_v1.py
-!/agents/student_agent_v2.py
+!/agents/achived_student_agent/student_agent_v1.py
+!/agents/achived_student_agent/student_agent_v2.py
+!/agents/archived_student_agent/README.md
 
 !/game_rules.txt
 .DS_Store
